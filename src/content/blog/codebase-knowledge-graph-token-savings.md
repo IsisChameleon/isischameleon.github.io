@@ -21,7 +21,7 @@ The pitch is that a structural question should get a structural answer instead o
 
 ## The setup
 
-I ran the same three questions on two repos, so the ratios are not one lucky codebase:
+I asked three questions across two repos, so the ratios are not one lucky codebase:
 
 - **voicebox**, my voice-agent testing MCP server. Small Python repo, 368 nodes and 793 edges.
 - **readme**, the codebase behind [EmberTales](https://app.embertales.ai), my AI reading companion for children. A full-stack app, FastAPI + Pipecat voice-bot server in Python (about 24,000 lines across 160 files) plus a Next.js client, indexing to 5,190 nodes and 15,794 edges. Fourteen times the voicebox graph.
@@ -39,17 +39,15 @@ I report bytes because that is what I can measure exactly. A rough conversion fo
 
 ## Question 1: who calls this function?
 
-The classic impact-analysis question before you touch anything.
+The classic impact-analysis question before you touch anything. On readme I asked it about `Library.initialize_book`, the book-loading seam of the whole app:
 
 ```
-trace_path(function_name="compute_metrics", direction="inbound", include_tests=true)
+trace_path(function_name="initialize_book", direction="inbound")
 ```
 
-On voicebox that is **1,753 bytes**: ten callers with qualified names and hop distance, tests flagged with `is_test: true`, production callers immediately distinguishable from the eight test functions. Grep gives you 2,363 bytes across 4 files, but a line number is not a caller, so to know which hits are call sites you read the files: 60,369 bytes. (I tried the gentler variant where the agent reads a 100-line window around each hit instead of whole files. It came to 70,447 bytes, *worse* than the full files, because `test_metrics.py` has so many hits that the windows overlap and repeat.) **1,753 vs 62,732 bytes, 36x.**
+The graph answer is **186 bytes**: one production caller, `ReadingTools.select_book`. Grep returns **61 hits**; excluding the test tree still leaves 11 hits across 4 files totaling 51,292 bytes, and a line number is not a caller, so those files have to be read to find out which hits are call sites. Almost all of them turn out to be prose anyway, comments like *"progress to the store on initialize_book"*, not code. **186 vs 52,310 bytes, 281x.**
 
-On readme the same question is `Library.initialize_book`, the book-loading seam of the whole app. Grep returns **61 hits**; excluding tests still leaves 11 hits across 4 files totaling 51,292 bytes, and almost all of them turn out to be prose, comments like *"progress to the store on initialize_book"*, not code. The graph answer is **186 bytes**: one production caller, `ReadingTools.select_book`. That is **281x**.
-
-The gap between 36x and 281x is the most interesting number in this post, and I had not anticipated it. On a mature codebase a function's name accumulates *mentions* far faster than it accumulates *callers*. Grep scales with mentions. The graph scales with callers. Those two diverge as a codebase ages.
+That ratio is the most interesting number in this post, and I had not anticipated how large it would get. On a codebase that has lived a while, a function's name accumulates *mentions* far faster than it accumulates *callers*: 61 mentions, one caller. Grep scales with mentions. The graph scales with callers. Those two diverge as a codebase ages, which means the ratio is not a fixed property of the tool, it grows with the age of your repo.
 
 Score one for grep, though: it also caught a call in `scripts/trace_reading_session.py`, a dev harness, which the graph missed because the call goes through a locally constructed instance the indexer did not resolve.
 
@@ -81,14 +79,13 @@ On readme this stopped being about volume and became about *correctness*. The re
 
 | Question | Repo | Graph way | Grep way | Savings |
 |---|---|---|---|---|
-| Who calls `compute_metrics`? | voicebox | 1,753 B | 62,732 B | 36x |
 | Who calls `initialize_book`? | readme | 186 B | 52,310 B | 281x |
 | Source of `create_agent` | voicebox | 2,979 B | 30,094 B | 10x |
 | Source of `_build_qa_settings` | readme | 4,026 B | 30,884 B | 7.7x |
 | What does `speak` touch? | voicebox | 2,927 B | 68,473 B | 23x |
 | What depends on `get_client`? | readme | 3,162 B | 79,806 B | 25x |
 
-At roughly 4 bytes per token, the three voicebox questions cost about 1,900 tokens the graph way and about 40,000 the grep way. On a small repo. Asked once. A real agent session asks dozens of these.
+At roughly 4 bytes per token, those five questions cost about 3,300 tokens the graph way and about 65,000 the grep way. Asked once. A real agent session asks dozens of these.
 
 ## So the index is built. Does it go stale while I keep coding?
 
@@ -218,4 +215,4 @@ The asterisk: on voicebox this returned ten candidates and not one of them is sa
 
 The savings are what you can put in a table, but the thing I notice day to day is the quality difference. The graph answer contains the callers and nothing else, so the model reasons over signal instead of digging through noise. Less context rot, better answers, and my agent stops burning its budget on archaeology. 🙂
 
-Have you tried it on a repo much larger than mine, or in a language other than Python and TypeScript? I would love to know whether the impact-analysis ratio keeps climbing. If you go looking with the queries above, tell me what your own repo's co-change pairs look like. Drop me a note, and tell me what you would like me to measure next.
+Have you tried it on a repo much larger than mine, or in a language other than Python and TypeScript? I would love to know whether the impact-analysis ratio climbs higher still on an older codebase than mine. If you go looking with the queries above, tell me what your own repo's co-change pairs look like. Drop me a note, and tell me what you would like me to measure next.
